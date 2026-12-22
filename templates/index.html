@@ -1,0 +1,185 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Fake Mail Detection System</title>
+
+    <link rel="stylesheet"
+    href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Fake Mail Detection System</h1>
+
+    <p class="subtitle">
+        AI-Powered Email Spam Detection Platform
+    </p>
+
+    <!-- Email Input -->
+    <form method="POST">
+
+        <textarea name="message"
+        placeholder="Paste your email message here..."
+        required>{{ message or '' }}</textarea>
+
+        <div class="buttons">
+
+            <button type="submit">Check Email</button>
+
+            <button type="reset" class="clear">Clear</button>
+
+        </div>
+
+    </form>
+
+    <!-- Result -->
+    {% if result %}
+
+    <div class="result {{ 'spam' if result == 'SPAM EMAIL' else 'ham' }}">
+
+        <h2>{{ result }}</h2>
+
+        <p>
+            {% if result == 'SPAM EMAIL' %}
+                Warning: This message may be spam.
+            {% else %}
+                This message appears to be a normal email.
+            {% endif %}
+        </p>
+
+    </div>
+
+    {% endif %}
+
+
+    <!-- Dashboard Statistics -->
+    <h2 class="section-heading">Dashboard Statistics</h2>
+
+    <div class="stats-container">
+
+        <div class="stat-card total">
+            <h3>Total Emails</h3>
+            <h2>{{ total_emails }}</h2>
+            <p>Emails Analyzed</p>
+        </div>
+
+        <div class="stat-card spam-stat">
+            <h3>Spam Emails</h3>
+            <h2>{{ spam_emails }}</h2>
+            <p>Spam Detected</p>
+        </div>
+
+        <div class="stat-card ham-stat">
+            <h3>Ham Emails</h3>
+            <h2>{{ ham_emails }}</h2>
+            <p>Normal Emails</p>
+        </div>
+
+    </div>
+
+
+    <!-- Prediction History -->
+    <div class="history-section">
+
+        <h2>Prediction History</h2>
+
+        <p>Previously analyzed email messages and their results.</p>
+
+        <!-- Search -->
+        <form method="GET" action="/" class="search-form">
+
+            <input
+                type="text"
+                name="search"
+                placeholder="Search email history..."
+                value="{{ search }}"
+            >
+
+            <button type="submit">Search</button>
+
+            <a href="/" class="reset-link">Show All</a>
+
+        </form>
+
+
+        <!-- Clear All History -->
+        <form method="POST"
+              action="/clear-history"
+              onsubmit="return confirm('Are you sure you want to delete all prediction history?');">
+
+            <button type="submit" class="delete-all">
+                Clear All History
+            </button>
+
+        </form>
+
+
+        {% if history %}
+
+        <div class="history-list">
+
+            {% for item in history %}
+
+            <div class="history-card">
+
+                <div class="history-header">
+
+                    <span class="history-id">
+                        Prediction #{{ item.id }}
+                    </span>
+
+                    <span class="history-result
+                    {{ 'spam' if item.result == 'SPAM EMAIL' else 'ham' }}">
+
+                        {{ item.result }}
+
+                    </span>
+
+                </div>
+
+                <p class="history-message">
+                    {{ item.message }}
+                </p>
+
+                <small class="history-time">
+                    {{ item.timestamp }}
+                </small>
+
+                <!-- Delete Individual Record -->
+                <form method="POST"
+                      action="{{ url_for('delete_prediction', id=item.id) }}"
+                      onsubmit="return confirm('Delete this prediction?');">
+
+                    <button type="submit" class="delete-button">
+                        Delete
+                    </button>
+
+                </form>
+
+            </div>
+
+            {% endfor %}
+
+        </div>
+
+        {% else %}
+
+        <p class="empty-history">
+            No prediction history available.
+        </p>
+
+        {% endif %}
+
+    </div>
+
+</div>
+
+</body>
+</html>

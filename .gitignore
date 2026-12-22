@@ -1,7 +1,12 @@
 
 venv/
+.venv/
 __pycache__/
 *.pyc
+
 .env
 .vscode/
-.DS_Store
+
+prediction_history.db
+*.sqlite3
+*.db
