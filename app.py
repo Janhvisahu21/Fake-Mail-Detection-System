@@ -3,20 +3,56 @@ from flask import Flask, render_template, request, redirect, url_for
 import joblib
 import os
 import sqlite3
+from pathlib import Path
 from datetime import datetime
 
 app = Flask(__name__)
 
-# Load machine learning model
-model_path = os.path.join("model", "spam_classifier.pkl")
-model = joblib.load(model_path)
+# --------------------------------
+# 1. PROJECT PATH CONFIGURATION
+# --------------------------------
 
-DATABASE = "prediction_history.db"
+BASE_DIR = Path(__file__).resolve().parent
+
+MODEL_PATH = BASE_DIR / "model" / "spam_classifier.pkl"
+
+DATABASE = os.environ.get(
+    "DATABASE_PATH",
+    str(BASE_DIR / "prediction_history.db")
+)
+
+# --------------------------------
+# 2. LOAD MACHINE LEARNING MODEL
+# --------------------------------
+
+if not MODEL_PATH.exists():
+    raise FileNotFoundError(
+        f"Trained model not found at: {MODEL_PATH}. "
+        "Please run train_model.py first."
+    )
+
+model = joblib.load(MODEL_PATH)
+
+# --------------------------------
+# 3. DATABASE CONNECTION
+# --------------------------------
+
+def get_db_connection():
+    conn = sqlite3.connect(DATABASE, timeout=30)
+    conn.row_factory = sqlite3.Row
+    return conn
 
 
-# Database initialization
+# --------------------------------
+# 4. DATABASE INITIALIZATION
+# --------------------------------
+
 def init_db():
-    conn = sqlite3.connect(DATABASE)
+
+    db_directory = Path(DATABASE).parent
+    db_directory.mkdir(parents=True, exist_ok=True)
+
+    conn = get_db_connection()
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS history (
@@ -31,7 +67,14 @@ def init_db():
     conn.close()
 
 
-# Home page
+# Initialize database when the application loads
+init_db()
+
+
+# --------------------------------
+# 5. HOME PAGE AND EMAIL PREDICTION
+# --------------------------------
+
 @app.route("/", methods=["GET", "POST"])
 def home():
 
@@ -51,7 +94,7 @@ def home():
             else:
                 result = "HAM EMAIL"
 
-            conn = sqlite3.connect(DATABASE)
+            conn = get_db_connection()
 
             conn.execute("""
                 INSERT INTO history (message, result, timestamp)
@@ -65,39 +108,54 @@ def home():
             conn.commit()
             conn.close()
 
-    # Fetch history and statistics
-    conn = sqlite3.connect(DATABASE)
-    conn.row_factory = sqlite3.Row
+    # --------------------------------
+    # 6. SEARCH PREDICTION HISTORY
+    # --------------------------------
 
     search = request.args.get("search", "").strip()
 
+    conn = get_db_connection()
+
     if search:
+
         history = conn.execute("""
             SELECT * FROM history
             WHERE message LIKE ?
             ORDER BY id DESC
             LIMIT 10
         """, ('%' + search + '%',)).fetchall()
+
     else:
+
         history = conn.execute("""
             SELECT * FROM history
             ORDER BY id DESC
             LIMIT 10
         """).fetchall()
 
+    # --------------------------------
+    # 7. DASHBOARD STATISTICS
+    # --------------------------------
+
     total_emails = conn.execute(
         "SELECT COUNT(*) FROM history"
     ).fetchone()[0]
 
     spam_emails = conn.execute(
-        "SELECT COUNT(*) FROM history WHERE result = 'SPAM EMAIL'"
+        "SELECT COUNT(*) FROM history WHERE result = ?",
+        ("SPAM EMAIL",)
     ).fetchone()[0]
 
     ham_emails = conn.execute(
-        "SELECT COUNT(*) FROM history WHERE result = 'HAM EMAIL'"
+        "SELECT COUNT(*) FROM history WHERE result = ?",
+        ("HAM EMAIL",)
     ).fetchone()[0]
 
     conn.close()
+
+    # --------------------------------
+    # 8. RENDER HTML PAGE
+    # --------------------------------
 
     return render_template(
         "index.html",
@@ -111,11 +169,14 @@ def home():
     )
 
 
-# Delete individual prediction
+# --------------------------------
+# 9. DELETE INDIVIDUAL PREDICTION
+# --------------------------------
+
 @app.route("/delete/<int:id>", methods=["POST"])
 def delete_prediction(id):
 
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
 
     conn.execute(
         "DELETE FROM history WHERE id = ?",
@@ -128,11 +189,14 @@ def delete_prediction(id):
     return redirect(url_for("home"))
 
 
-# Clear complete prediction history
+# --------------------------------
+# 10. CLEAR COMPLETE HISTORY
+# --------------------------------
+
 @app.route("/clear-history", methods=["POST"])
 def clear_history():
 
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
 
     conn.execute("DELETE FROM history")
 
@@ -142,8 +206,29 @@ def clear_history():
     return redirect(url_for("home"))
 
 
+# --------------------------------
+# 11. HEALTH CHECK
+# --------------------------------
+
+@app.route("/health")
+def health():
+
+    return {
+        "status": "healthy",
+        "application": "Fake Mail Detection System"
+    }, 200
+
+
+# --------------------------------
+# 12. RUN APPLICATION
+# --------------------------------
+
 if __name__ == "__main__":
 
-    init_db()
+    port = int(os.environ.get("PORT", 5000))
 
-    app.run(debug=True)
+    app.run(
+        host="0.0.0.0",
+        port=port,
+        debug=False
+    )
