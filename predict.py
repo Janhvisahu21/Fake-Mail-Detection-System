@@ -19,4 +19,5 @@ while True:
         print("Result: SPAM EMAIL")
     else:
         print("Result: HAM EMAIL")
+        
 
